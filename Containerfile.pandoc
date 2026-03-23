@@ -5,24 +5,17 @@
 # Requires:
 #   - cabal:3.10.3.0-ubi9 image (build Containerfile.cabal first)
 #   - sources/pandoc/hackage-packages/*.tar.gz
-#   - sources/pandoc/hackage-index/
 
 ARG CABAL_IMAGE=localhost/cabal:3.10.3.0-ubi9
 FROM ${CABAL_IMAGE} AS builder
 
 ARG PANDOC_VERSION=3.7.0.2
 
-# Copy hackage packages and index
+# Copy hackage packages for offline build
 COPY sources/pandoc/hackage-packages/ /opt/hackage/packages/
-COPY sources/pandoc/hackage-index/ /opt/hackage/
-
-# Set up local hackage repository
-RUN mkdir -p /root/.cabal/packages/local-hackage && \
-    cp /opt/hackage/01-index.tar /root/.cabal/packages/local-hackage/ && \
-    cp /opt/hackage/*.json /root/.cabal/packages/local-hackage/ 2>/dev/null || true
 
 # Create cabal configuration for offline build
-RUN cat > /root/.cabal/config << 'EOF'
+RUN mkdir -p /root/.cabal && cat > /root/.cabal/config << 'EOF'
 repository local-hackage
   url: file+noindex:///opt/hackage/packages
 
