@@ -20,9 +20,9 @@ package *
 package pandoc
   flags: +embed_data_files
 
--- Disable optional features to simplify dependency tree (per Fedora pandoc-cli.spec)
+-- Enable lua scripting and built-in server (to match Fedora RPM features)
 package pandoc-cli
-  flags: -lua -server
+  flags: +lua +server
 
 -- Relax text version bounds (inspired by Fedora ghc-pandoc.spec which uses
 -- cabal-tweak-dep-ver to relax text constraints for gridtables, jira-wiki-markup)
@@ -43,6 +43,11 @@ constraints:
 allow-newer:
   old-locale:base,
   old-time:base,
+  bsb-http-chunked:base,
+  bsb-http-chunked:bytestring,
+  generics-sop:th-abstraction,
+  pandoc-lua-engine:hslua-module-system,
+  pandoc-lua-engine:hslua,
   pandoc-types:QuickCheck,
   -- Allow all packages to use newer containers/text/binary (boot package upgrades)
   *:containers,
