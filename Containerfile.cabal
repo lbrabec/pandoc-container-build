@@ -1,16 +1,31 @@
-# Containerfile.cabal - Build cabal-install 3.10.3.0 from source
-# Based on ghc:9.2.8-ubi9 image
+# Containerfile.cabal - Build cabal-install 3.12.1.0 from source
+# Based on ghc:9.6.7-ubi9 image
 #
-# Build: podman build -t cabal:3.10.3.0-ubi9 -f Containerfile.cabal .
+# Build: podman build -t cabal:3.12.1.0-ubi9 -f Containerfile.cabal .
 # Requires: 
-#   - ghc:9.2.8-ubi9 image (build Containerfile.ghc first)
-#   - sources/cabal/cabal-3.10.3.0-src.tar.gz
+#   - ghc:9.6.7-ubi9 image (build Containerfile.ghc-epel-bootstrap or Containerfile.ghc first)
+#   - sources/cabal/cabal-3.12.1.0-src.tar.gz
 #   - sources/cabal/bootstrap-deps/*.tar.gz
 
-ARG GHC_IMAGE=ghc:9.2.8-ubi9
+ARG GHC_IMAGE=ghc:9.6.7-ubi9
 FROM ${GHC_IMAGE}
 
-ARG CABAL_VERSION=3.10.3.0
+ARG CABAL_VERSION=3.12.1.0
+
+# Install build dependencies
+RUN dnf -y install \
+        gcc \
+        gcc-c++ \
+        make \
+        python3 \
+        tar \
+        gzip \
+        findutils \
+        gmp-devel \
+        libffi-devel \
+        ncurses-devel \
+        zlib-devel && \
+    dnf clean all
 
 # Copy cabal source and bootstrap dependencies
 COPY sources/cabal/cabal-${CABAL_VERSION}-src.tar.gz /build/
@@ -25,13 +40,19 @@ RUN tar xf cabal-${CABAL_VERSION}-src.tar.gz && \
 
 WORKDIR /build/cabal-src
 
-# Copy bootstrap dependencies to expected location
+# Copy bootstrap dependencies (tarballs and revised .cabal files) to expected location
 RUN mkdir -p _build/tarballs && \
-    cp /build/bootstrap-deps/*.tar.gz _build/tarballs/
+    cp /build/bootstrap-deps/* _build/tarballs/
+
+# Patch bootstrap plan builtin versions to match the actual GHC
+COPY fix_builtin_versions.py /build/
+RUN python3 /build/fix_builtin_versions.py \
+        bootstrap/linux-9.6.4.json \
+        /opt/ghc/bin/ghc-pkg
 
 # Run bootstrap.py with pre-fetched packages
 RUN python3 bootstrap/bootstrap.py \
-        -d bootstrap/linux-9.2.8.json \
+        -d bootstrap/linux-9.6.4.json \
         -w /opt/ghc/bin/ghc \
         build
 
@@ -50,7 +71,7 @@ RUN rm -rf /build
 ENV PATH="/opt/cabal/bin:/opt/ghc/bin:${PATH}"
 
 # Labels
-LABEL name="cabal" \
+LABEL name="cabal-install" \
       version="${CABAL_VERSION}" \
       description="cabal-install ${CABAL_VERSION} built from source on UBI9"
 

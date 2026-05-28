@@ -1,16 +1,20 @@
-# Containerfile.ghc - Build GHC 9.2.8 from source on UBI9
-# Base image for cabal and pandoc builds
+# Containerfile.ghc - Build GHC 9.6.7 from source using Hadrian
+# Takes a GHC image as input (from Containerfile.ghc-epel-bootstrap or a
+# previous run of this Containerfile) and produces a clean GHC image.
 #
-# Build: podman build -t ghc:9.2.8-ubi9 -f Containerfile.ghc .
-# Requires: sources/ghc/ghc-9.2.8-src.tar.xz
+# Build: podman build -t ghc:9.6.7-ubi9 -f Containerfile.ghc .
+# Requires:
+#   - A bootstrap GHC image (default: ghc:9.6.7-ubi9)
+#   - sources/ghc/ghc-9.6.7-src.tar.xz
+#   - sources/ghc/hadrian-bootstrap-sources.tar.gz
 
-FROM registry.access.redhat.com/ubi9/ubi:latest
+ARG BOOTSTRAP_IMAGE=ghc:9.6.7-ubi9
+FROM ${BOOTSTRAP_IMAGE} AS builder
 
-ARG GHC_VERSION=9.2.8
+ARG GHC_VERSION=9.6.7
 
-# Install build dependencies from UBI9 repos
-RUN dnf -y update && \
-    dnf -y install \
+# Install build tools needed to compile GHC from source
+RUN dnf -y install \
         gcc \
         gcc-c++ \
         make \
@@ -35,18 +39,9 @@ RUN dnf -y update && \
         libffi-devel && \
     dnf clean all
 
-# Enable EPEL ONLY for bootstrap GHC
-RUN dnf -y install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm && \
-    dnf -y install ghc && \
-    dnf -y remove epel-release && \
-    rm -rf /var/cache/dnf && \
-    dnf clean all
-
-# Verify bootstrap GHC
-RUN ghc --version
-
-# Copy GHC source
+# Copy GHC source and Hadrian bootstrap sources
 COPY sources/ghc/ghc-${GHC_VERSION}-src.tar.xz /build/
+COPY sources/ghc/hadrian-bootstrap-sources.tar.gz /build/
 
 WORKDIR /build
 
@@ -56,29 +51,60 @@ RUN tar xf ghc-${GHC_VERSION}-src.tar.xz && \
 
 WORKDIR /build/ghc-${GHC_VERSION}
 
-# Configure and build GHC (disable docs to avoid Haddock issues)
-RUN echo "HADDOCK_DOCS = NO" >> mk/build.mk && \
-    echo "BUILD_SPHINX_HTML = NO" >> mk/build.mk && \
-    echo "BUILD_SPHINX_PDF = NO" >> mk/build.mk && \
+# Patch the hadrian bootstrap plan to match the actual bootstrap GHC's
+# builtin package versions (the shipped plan targets a specific patch release
+# which may differ from ours)
+COPY fix_hadrian_builtin_versions.py /build/
+RUN python3 /build/fix_hadrian_builtin_versions.py \
+        /build/hadrian-bootstrap-sources.tar.gz \
+        /opt/ghc/bin/ghc-pkg
+
+# Bootstrap Hadrian from pre-fetched sources
+RUN python3 hadrian/bootstrap/bootstrap.py \
+        -w /opt/ghc/bin/ghc \
+        -s /build/hadrian-bootstrap-sources.tar.gz
+
+# Set UTF-8 locale (primops.txt contains Unicode)
+ENV LANG=C.UTF-8
+
+# Configure GHC
+RUN ./configure --prefix=/opt/ghc
+
+# Build GHC binary distribution (skip docs to avoid Sphinx/Haddock deps)
+# perf flavour enables -O2 and split sections for smaller downstream binaries
+RUN _build/bin/hadrian -j --flavour=perf \
+        binary-dist-dir \
+        --docs=no-sphinx --docs=no-haddocks
+
+# Install from the binary distribution to a clean prefix
+RUN cd _build/bindist/ghc-${GHC_VERSION}-*/ && \
     ./configure --prefix=/opt/ghc && \
-    make -j$(nproc) && \
     make install
 
-# Remove bootstrap GHC from EPEL
-RUN dnf -y remove ghc ghc-compiler ghc-base* ghc-lib* && \
+
+
+# Clean image with only GHC and runtime deps
+FROM registry.access.redhat.com/ubi9/ubi:latest
+
+ARG GHC_VERSION=9.6.7
+
+# Runtime libraries that GHC links against
+RUN dnf -y install \
+        gmp \
+        libffi \
+        ncurses-libs \
+        zlib && \
     dnf clean all
 
-# Clean up build directory
-RUN rm -rf /build
+# Copy GHC installation from builder
+COPY --from=builder /opt/ghc /opt/ghc
 
 # Verify GHC installation
 RUN /opt/ghc/bin/ghc --version
 
-# Set up environment
 ENV PATH="/opt/ghc/bin:${PATH}"
+ENV LANG=C.UTF-8
 
-# Labels
 LABEL name="ghc" \
       version="${GHC_VERSION}" \
       description="GHC ${GHC_VERSION} built from source on UBI9"
-

@@ -3,8 +3,8 @@
 # Uses cabal container to resolve dependencies, outputs flat list of Hackage URLs
 set -euo pipefail
 
-PANDOC_VERSION="${PANDOC_VERSION:-3.7.0.2}"
-CABAL_IMAGE="${CABAL_IMAGE:-localhost/cabal:3.10.3.0-ubi9}"
+PANDOC_VERSION="${PANDOC_VERSION:-3.9.0.2}"
+CABAL_IMAGE="${CABAL_IMAGE:-localhost/cabal:3.12.1.0-ubi9}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUTPUT_FILE="${SCRIPT_DIR}/pandoc-deps.txt"

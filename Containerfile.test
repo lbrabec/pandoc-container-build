@@ -1,0 +1,17 @@
+FROM pandoc:3.9.0.2-ubi9 AS pandoc
+FROM registry.access.redhat.com/ubi9/ubi:latest
+
+RUN dnf -y install binutils && dnf clean all
+COPY --from=pandoc /usr/local/bin/pandoc /tmp/pandoc
+
+RUN echo "=== Section breakdown (top 15) ===" && \
+    readelf -S /tmp/pandoc | awk '/\[/{gsub(/\[|\]/,"")} /PROGBITS|NOBITS/{printf "%12d  %s\n", strtonum("0x"$6), $2}' | sort -rn | head -15
+
+RUN echo "=== Number of .text sections in final binary ===" && \
+    readelf -S /tmp/pandoc | grep -c '\.text' || echo 0
+
+RUN echo "=== Image creation timestamp ===" && \
+    ls -lh /tmp/pandoc
+
+RUN echo "=== pandoc version ===" && \
+    /tmp/pandoc --version | head -5

@@ -2,8 +2,8 @@
 # fetch-cabal.sh - Download cabal source and bootstrap dependencies
 set -euo pipefail
 
-GHC_VERSION="9.2.8"
-CABAL_VERSION="3.10.3.0"
+GHC_VERSION="9.6.4"
+CABAL_VERSION="3.12.1.0"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOURCES_DIR="${SCRIPT_DIR}/sources/cabal"

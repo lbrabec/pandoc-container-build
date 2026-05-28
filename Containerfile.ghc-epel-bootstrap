@@ -1,0 +1,82 @@
+# Containerfile.ghc-epel-bootstrap - GHC 9.6.7 from EPEL on UBI9
+# Provides bootstrap GHC image for cabal and pandoc builds.
+# After remediation, replace with Containerfile.ghc (builds GHC from source).
+#
+# Build: podman build -t ghc:9.6.7-ubi9 -f Containerfile.ghc-epel-bootstrap .
+
+FROM registry.access.redhat.com/ubi9/ubi:latest
+
+ARG GHC_VERSION=9.6.7
+
+# Install build dependencies from UBI9 repos
+RUN dnf -y update && \
+    dnf -y install \
+        gcc \
+        gcc-c++ \
+        make \
+        autoconf \
+        automake \
+        libtool \
+        ncurses-devel \
+        gmp-devel \
+        zlib-devel \
+        xz \
+        xz-devel \
+        perl \
+        python3 \
+        tar \
+        gzip \
+        bzip2 \
+        which \
+        findutils \
+        diffutils \
+        patch \
+        pkg-config \
+        libffi-devel && \
+    dnf clean all
+
+# Install GHC and all boot libraries from EPEL
+RUN dnf -y install https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm && \
+    dnf -y install \
+        ghc9.6-compiler \
+        ghc9.6-compiler-default \
+        ghc9.6-array-devel \
+        ghc9.6-base-devel \
+        ghc9.6-binary-devel \
+        ghc9.6-bytestring-devel \
+        ghc9.6-containers-devel \
+        ghc9.6-deepseq-devel \
+        ghc9.6-directory-devel \
+        ghc9.6-exceptions-devel \
+        ghc9.6-filepath-devel \
+        ghc9.6-ghc-boot-th-devel \
+        ghc9.6-mtl-devel \
+        ghc9.6-parsec-devel \
+        ghc9.6-pretty-devel \
+        ghc9.6-process-devel \
+        ghc9.6-stm-devel \
+        ghc9.6-template-haskell-devel \
+        ghc9.6-text-devel \
+        ghc9.6-time-devel \
+        ghc9.6-transformers-devel \
+        ghc9.6-unix-devel \
+        ghc9.6-Cabal-devel \
+        ghc9.6-Cabal-syntax-devel && \
+    dnf clean all
+
+# Symlink GHC binaries to /opt/ghc/bin for consistent interface
+RUN mkdir -p /opt/ghc/bin && \
+    for bin in ghc ghc-pkg ghci hsc2hs runghc; do \
+        ln -s /usr/bin/${bin} /opt/ghc/bin/${bin}; \
+    done
+
+# Verify GHC installation
+RUN /opt/ghc/bin/ghc --version
+
+# Set up environment
+ENV PATH="/opt/ghc/bin:${PATH}"
+
+# Labels
+LABEL name="ghc" \
+      version="${GHC_VERSION}" \
+      description="GHC ${GHC_VERSION} from EPEL on UBI9 (bootstrap image)"

@@ -24,15 +24,31 @@ def download_dependencies(bootstrap_json_path: str, deps_dir: str) -> None:
 
         if os.path.exists(dest):
             print(f"  Skipping {name}-{version} (already downloaded)")
-            continue
+        else:
+            print(f"  Downloading {name}-{version}...")
+            result = subprocess.run(
+                ["curl", "-L", "--progress-bar", url, "-o", dest],
+                check=False
+            )
+            if result.returncode != 0:
+                print(f"  WARNING: Failed to download {name}-{version}", file=sys.stderr)
 
-        print(f"  Downloading {name}-{version}...")
-        result = subprocess.run(
-            ["curl", "-L", "--progress-bar", url, "-o", dest],
-            check=False
-        )
-        if result.returncode != 0:
-            print(f"  WARNING: Failed to download {name}-{version}", file=sys.stderr)
+        # Download revised cabal file if the package has a revision
+        revision = pkg.get("revision")
+        if revision is not None:
+            cabal_dest = os.path.join(deps_dir, f"{name}.cabal")
+            if os.path.exists(cabal_dest):
+                print(f"  Skipping {name}.cabal revision (already downloaded)")
+                continue
+            cabal_url = (
+                f"https://hackage.haskell.org/package/{name}-{version}"
+                f"/revision/{revision}.cabal"
+            )
+            print(f"  Downloading {name}.cabal (revision {revision})...")
+            subprocess.run(
+                ["curl", "-sL", cabal_url, "-o", cabal_dest],
+                check=False,
+            )
 
 
 def main() -> None:

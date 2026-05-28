@@ -1,31 +1,21 @@
-# Containerfile.pandoc - Build pandoc 3.7.0.2 from source
-# Based on cabal:3.10.3.0-ubi9 image
+# Containerfile.pandoc - Build pandoc 3.9.0.2 from source
+# Based on cabal:3.12.1.0-ubi9 image
 #
-# Build: podman build -t pandoc:3.7.0.2-ubi9 -f Containerfile.pandoc .
+# Build: podman build -t pandoc:3.9.0.2-ubi9 -f Containerfile.pandoc .
 # Requires:
-#   - cabal:3.10.3.0-ubi9 image (build Containerfile.cabal first)
+#   - cabal:3.12.1.0-ubi9 image (build Containerfile.cabal first)
 #   - sources/pandoc/hackage-packages/*.tar.gz
 
-ARG CABAL_IMAGE=localhost/cabal:3.10.3.0-ubi9
+ARG CABAL_IMAGE=localhost/cabal:3.12.1.0-ubi9
 FROM ${CABAL_IMAGE} AS builder
 
-ARG PANDOC_VERSION=3.7.0.2
+ARG PANDOC_VERSION=3.9.0.2
 
 # Copy hackage packages for offline build
 COPY sources/pandoc/hackage-packages/ /opt/hackage/packages/
 
 # Create cabal configuration for offline build
-RUN mkdir -p /root/.cabal && cat > /root/.cabal/config << 'EOF'
-repository local-hackage
-  url: file+noindex:///opt/hackage/packages
-
-jobs: $ncpus
-installdir: /opt/pandoc/bin
-install-method: copy
-
-library-stripping: True
-executable-stripping: True
-EOF
+COPY cabal.config /root/.cabal/config
 
 WORKDIR /build
 
@@ -39,12 +29,16 @@ WORKDIR /build/pandoc-build/pandoc-cli-${PANDOC_VERSION}
 # Copy cabal project file
 COPY pandoc.cabal.project cabal.project
 
+# Scan the local package repository
+RUN cabal update
+
 # Build pandoc
 RUN mkdir -p /opt/pandoc/bin && \
-    cabal build --offline -v -j$(nproc) pandoc-cli
+    cabal build -v -j$(nproc) pandoc-cli
 
-# Copy built binary
-RUN find /build -name pandoc -type f -executable -exec cp {} /opt/pandoc/bin/ \;
+# Copy and strip built binary
+RUN find /build -name pandoc -type f -executable -exec cp {} /opt/pandoc/bin/ \; && \
+    strip /opt/pandoc/bin/pandoc
 
 # Verify pandoc
 RUN /opt/pandoc/bin/pandoc --version
@@ -68,6 +62,5 @@ ENTRYPOINT ["pandoc"]
 CMD ["--help"]
 
 LABEL name="pandoc" \
-      version="3.7.0.2" \
-      description="Pandoc 3.7.0.2 built from source on UBI9"
-
+      version="3.9.0.2" \
+      description="Pandoc 3.9.0.2 built from source on UBI9 (HTTP support disabled)"
